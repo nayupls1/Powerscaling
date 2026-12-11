@@ -347,8 +347,11 @@
       if (e.big) PS.Audio.play('eliteDie'); else PS.Audio.play('kill', { vol: 0.4 });
 
       // drops
-      PS.Director.drops(e);
-      if (e.breach) PS.Director.breachKill(e);
+      if (G.rpg) PS.RPG.onKill(e); // the Riftlands pay in experience, loot and quest progress
+      else {
+        PS.Director.drops(e);
+        if (e.breach) PS.Director.breachKill(e);
+      }
 
       const canProc = G.procN < 20;
       if (canProc) {

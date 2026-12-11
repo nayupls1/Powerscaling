@@ -83,6 +83,7 @@
 
       click($('navPlay'), () => this.showScreen('scrClass'));
       click($('navDaily'), () => this.showScreen('scrDaily'));
+      click($('navRpg'), () => this.showScreen('scrRpg'));
       click($('navTree'), () => this.showScreen('scrTree'));
       click($('navFeats'), () => this.showScreen('scrFeats'));
       click($('navCodex'), () => this.showScreen('scrCodex'));
@@ -96,6 +97,7 @@
       click($('ovSettingsClose'), () => { $('ovSettings').hidden = true; });
       const quit = $('pauseQuit');
       click(quit, () => {
+        if (PS.G && PS.G.rpg) { this.hidePause(); PS.RPG.quit(); return; } // the Riftlands keep your hero: save and leave
         if (quit.dataset.armed) { delete quit.dataset.armed; quit.textContent = 'End run'; this.hidePause(); PS.Game.endRun(true); }
         else { quit.dataset.armed = '1'; quit.textContent = 'Really end the run?'; }
       });
@@ -138,7 +140,8 @@
     showMenu() {
       $('hud').hidden = true;
       $('touch').hidden = true;
-      $('ovChoice').hidden = true; $('ovPause').hidden = true; $('ovOver').hidden = true;
+      $('ovChoice').hidden = true; $('ovPause').hidden = true; $('ovOver').hidden = true; $('ovRpg').hidden = true;
+      $('rpgHud').hidden = true;
       $('screens').hidden = false;
       this.showScreen('scrTitle');
     },
@@ -154,6 +157,7 @@
       if (id === 'scrFeats') this.renderFeats();
       if (id === 'scrCodex') this.renderCodex();
       if (id === 'scrSettings') this.renderSettings($('settingsBody'));
+      if (id === 'scrRpg') PS.RPGUI.renderSelect();
     },
     renderTitle() {
       const d = PS.Save.data, st = d.stats;
@@ -793,8 +797,9 @@
       $('tAbility').querySelector('i').innerHTML = ico(c.ability.icon, 30);
       $('tAbility').style.setProperty('--c', c.color);
       hydrate($('touch'));
+      PS.RPGUI.startRun(G); // shows or hides the Riftlands HUD
       this.updateHud(1);
-      if (!PS.Save.data.seenTutorial) {
+      if (!PS.Save.data.seenTutorial && !G.rpg) {
         PS.Save.data.seenTutorial = true;
         PS.Save.save();
         this.banner('Survive', PS.Input.touch ? 'Drag to move. Your attacks aim themselves.' : 'WASD to move. Your attacks aim themselves. Space to dash, Shift to ward off bullets, Q for your ability.', 5.5);
@@ -802,6 +807,7 @@
     },
     updateHud(dt) {
       const G = PS.G, p = G.player, s = p.stats;
+      if (G.rpg) PS.RPGUI.frame(dt); // fishing and gathering bars, the minimap
       $('xpFill').style.transform = `scaleX(${Math.min(1, p.xp / p.xpNext).toFixed(4)})`;
       $('hpFill').style.transform = `scaleX(${Math.max(0, p.hp / s.maxHp).toFixed(4)})`;
       const ab = $('actAbility'), da = $('actDash');
@@ -830,9 +836,11 @@
       $('hudGold').textContent = U.fmtNum(p.gold);
       $('hpText').textContent = Math.ceil(Math.max(0, p.hp)) + ' / ' + s.maxHp;
       $('hpFill').parentNode.classList.toggle('low', p.hp < s.maxHp * 0.3);
+      if (G.rpg) { $('bossBar').hidden = !G.boss; PS.RPGUI.updateHud(dt); }
       // next boss
       const Dr = PS.Director;
       let next = '';
+      if (!G.rpg) {
       if (G.boss) next = '';
       else if (Dr.bossIdx < Dr.BOSS_TIMES.length) next = 'Boss in ' + U.fmtTime(Dr.BOSS_TIMES[Dr.bossIdx] - G.time);
       else if (Dr.victory) next = 'Beyond the rift';
@@ -843,6 +851,7 @@
       const tideId = Dr.tide ? Dr.tide.id : '';
       if (tideId !== tideSig) { tideSig = tideId; const h = $('hud'); h.classList.toggle('tide', !!tideId); if (tideId) h.style.setProperty('--tide', Dr.tide.color); }
       $('bossBar').hidden = !G.boss;
+      }
 
       // loadout tiles only re-render when something changed
       const sig = p.skills.map((k) => k.id + k.level + (k.evolved ? 'e' : '') + Math.round(k.over * 100)).join() + '|' + p.tomes.map((t) => t.id + t.level).join() + '|' + p.relicOrder.length + '|' + p.skillSlots + '/' + p.tomeSlots;
@@ -993,7 +1002,7 @@
     /* ================================================================ pause sheet */
     showPause() {
       const q = $('pauseQuit');
-      delete q.dataset.armed; q.textContent = 'End run';
+      delete q.dataset.armed; q.textContent = PS.G.rpg ? 'Save & quit' : 'End run';
       $('pauseBody').innerHTML = this.buildSheet(PS.G);
       $('ovPause').hidden = false;
     },
@@ -1310,6 +1319,7 @@
     onPad(btn) {
       const st = PS.Game.state;
       if (btn === 'start') { this.onEscape(); return; }
+      if (PS.G && PS.G.rpg && (st === 'play' || st === 'panel') && PS.RPGUI.onPad(btn)) return true;
       if (st === 'choice' && curSpec) {
         const n = curSpec.cards.length;
         if (btn === 'left' || btn === 'right') { padCard = (padCard + (btn === 'left' ? n - 1 : 1)) % n; this.renderCards(); PS.Audio.play('uiHover'); }
@@ -1358,6 +1368,7 @@
     onEscape(esc) {
       const st = PS.Game.state;
       if (!$('ovSettings').hidden) { $('ovSettings').hidden = true; return; }
+      if (st === 'panel') { PS.RPGUI.close(); return; }
       if (st === 'play') PS.Game.pause();
       else if (st === 'paused') PS.Game.resume();
       else if (esc && st === 'choice' && curSpec && (curSpec.kind === 'pact' || curSpec.kind === 'shop') && performance.now() - choiceAt > 600) PS.Game.choose(curSpec, null); // walk away
@@ -1365,6 +1376,7 @@
     },
     onKey(code) {
       const st = PS.Game.state;
+      if (PS.G && PS.G.rpg && (st === 'play' || st === 'panel')) { PS.RPGUI.onKey(code); return; }
       if (st === 'choice' && curSpec) {
         const dg = /^(?:Digit|Numpad)([1-9])$/.exec(code);
         if (dg) this.pickCard(+dg[1] - 1); // a forge can lay out one card per skill

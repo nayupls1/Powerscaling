@@ -292,6 +292,7 @@
   const SWING = 5; // poses across a minion's weapon swing
   function buildSprites() {
     const defs = PS.Enemies.DEFS, N = M.FRAMES;
+    for (const id in PS.Enemies.EXTRA) delete SPR[id]; // the Riftlands' foes are rebuilt on demand at the new resolution
     for (const id in defs) {
       const d = defs[id], lw = M.ink(d.r);
       SPR[id] = buildFrames(N, d.r, (g, f) => M.enemy(g, id, f / N, d.color, lw));
@@ -302,6 +303,15 @@
       SPR['m_' + m[0]] = buildFrames(N + SWING, m[1], (g, f) => M.minion(g, m[0], f < N ? f / N : 0, f < N ? 0 : 1 - (f - N) / SWING, 1.5 / m[1]));
     }
     SPR.m_familiar = buildFrames(N, 8, (g, f) => M.minion(g, 'familiar', f / N, 0, 1.4 / 8));
+  }
+
+  /** a Riftlands foe's strip, built the first time one is drawn: a horde body in its own colour */
+  function extraSprite(def) {
+    const N = M.FRAMES, lw = M.ink(def.r);
+    const s = buildFrames(N, def.r, (g, f) => M.enemy(g, def.art, f / N, def.color, lw));
+    s.rate = M.RATE[def.art] || 1.5;
+    SPR[def.sprite] = s;
+    return s;
   }
 
   /* The hero and the boss are drawn fresh, but into a scratch canvas of their own that is then blitted. Their shading uses
@@ -786,6 +796,7 @@
     for (const k of list) {
       if (k.kind === 'xp' || k.kind === 'gold' || !visible(k.x, k.y, 30)) continue;
       const bob = Math.sin(t * 4 + k.x * 0.05) * 2;
+      if (G.rpg && PS.RPGRender.pickup(k, bob, api)) continue;
       if (k.kind.endsWith('chest')) {
         const boss = k.kind !== 'chest';
         ctx.globalCompositeOperation = 'lighter';
@@ -844,7 +855,7 @@
       const e = list[i];
       if (!visible(e.x, e.y, e.r * 2.6)) continue;
       if (e.boss) { drawBoss(e, t, G.frame); continue; }
-      const spr = SPR[e.def.sprite];
+      const spr = SPR[e.def.sprite] || extraSprite(e.def);
       const sc = (e.r / e.def.r) * (1 + e.hop * 0.4); // a leaping toad swells toward the camera
       const frozen = e.freezeT > 0;
       const wob = frozen ? 0 : Math.sin(t * 9 + e.wob) * 0.035;
@@ -1406,7 +1417,7 @@
       const sx = cx + ca * k, sy = cy + sa * k;
       ctx.setTransform(dpr, 0, 0, dpr, sx, sy);
       ctx.globalAlpha = 0.92;
-      ctx.fillStyle = 'rgba(16,10,34,0.85)';
+      ctx.fillStyle = 'rgba(16,10,34,0.85)'; // (mark is shared with the Riftlands, rpg-render.js)
       ctx.beginPath(); ctx.arc(0, 0, 17, 0, TAU); ctx.fill();
       ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = color;
@@ -1417,6 +1428,7 @@
       ctx.closePath(); ctx.fill();
       PS.Icons.draw(ctx, icon, 0, 0, 18, color);
     };
+    if (G.rpg) { PS.RPGRender.indicators(G, mark); ctx.globalAlpha = 1; return; }
     // a chest the hero cannot pay for is not worth an arrow: fewer markers, each one meaning something to do
     const afford = p.gold >= PS.Director.chestPrice();
     for (const pr of G.props) if (!pr.dead && (pr.kind !== 'chest' || pr.cursed || afford)) { const m = PROP_MARK[pr.kind]; mark(pr.x, pr.y, pr.cursed ? '#c77dff' : m[0], m[1]); }
@@ -1456,8 +1468,16 @@
     if (elHurt) { elHurt.style.opacity = 0; elFlash.style.opacity = 0; lastRed = 0; lastFlash = 0; }
   }
 
+  /** what rpg-render.js draws with: this renderer's canvas, camera and helpers */
+  const api = {
+    get ctx() { return ctx; }, get scale() { return scale; }, get camL() { return camL; }, get camT() { return camT; },
+    get W() { return W; }, get H() { return H; }, get dpr() { return dpr; }, view,
+    worldTf, spriteTf, visible, mk, glow: drawGlow, chest: drawChest,
+  };
+
   /* ------------------------------------------------------------------ public */
   const Render = {
+    api,
     BIOMES,
     /** the colour everything hostile is drawn in (Settings, Danger colour) */
     dangerColor() { return DANGER_COLORS[PS.Save.data.settings.danger] || DANGER_COLORS.red; },
@@ -1551,8 +1571,10 @@
         t0 = t1;
       };
       fxApi.scale = scale; fxApi.camL = camL; fxApi.camT = camT; fxApi.w = W; fxApi.h = H; fxApi.lap = prof ? lap : null;
-      drawGround(G); lap('ground');
+      if (G.rpg) PS.RPGRender.ground(G, api); else drawGround(G);
+      lap('ground');
       worldTf();
+      if (G.rpg) { PS.RPGRender.world(G, api); worldTf(); }
       PS.FX.drawDecals(ctx, view, fxApi); lap('decals');
       drawZones(G);
       lap('zones');
@@ -1562,6 +1584,7 @@
       drawMinions(G);
       drawEnemies(G); lap('enemies');
       drawCorpses(G); lap('corpses');
+      if (G.rpg) { PS.RPGRender.obstacles(G, api); PS.RPGRender.labels(G, api); }
       worldTf();
       drawStrikes(G);
       drawOrbits(G);

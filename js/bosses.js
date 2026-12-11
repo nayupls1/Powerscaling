@@ -365,6 +365,34 @@
       PS.FX.portal(e.x, e.y, e.r * 3.5, def.color);
       return e;
     },
+    /**
+     * A Riftlands boss (rpg.js): one of the six fights above under a new name and colour, at a level.
+     * rdef: rpg-data BOSSES entry ({ base, name, title, color }); mult scales health; extra: { dmg, world, dungeon }
+     */
+    spawnRPG(rdef, x, y, lvl, mult, extra) {
+      const G = PS.G, R = PS.RPGData, base = BOSSES[rdef.base];
+      extra = extra || {};
+      const def = Object.assign({}, base, { id: rdef.id, name: rdef.name, title: rdef.title, color: rdef.color, final: base.final && !extra.world });
+      // every boss is as tough as its level says, whichever fight it borrows
+      const e = PS.Enemies.spawn(def, x, y, { hpMult: (R.BOSS_HP / base.hp) * R.hpK(lvl) * mult });
+      e.atk = R.BOSS_ATK * R.dmK(lvl) * (extra.dmg || 1);
+      e.dmg = R.BOSS_TOUCH * R.dmK(lvl) * (extra.dmg || 1);
+      e.atkBase = e.atk; e.dmgBase = e.dmg;
+      e.spawnT = 1.4;
+      e.bs = { t: 2.2, atk: null, at: 0, n: 0, rage: false, phase2: false };
+      e.endlessK = 0;
+      e.world = !!extra.world;
+      e.score = 0;
+      G.boss = e;
+      e.bornAt = G.time;
+      e.hurtAt = G.dmgTaken;
+      PS.UI.bossIntro(def);
+      PS.Audio.play('bossWarn');
+      PS.Audio.music('boss');
+      PS.FX.shake(6);
+      PS.FX.portal(e.x, e.y, e.r * 3.5, def.color);
+      return e;
+    },
     update(e, dt, sp, dx, dy, d) {
       const G = PS.G, p = G.player, def = e.def, bs = e.bs;
       if (e.spawnT > 0) return;
@@ -415,8 +443,8 @@
       } else if (d > e.r) {
         e.x += (dx / d) * sp * dt; e.y += (dy / d) * sp * dt;
       }
-      // if the player runs off, close the gap fast
-      if (d > 900) { e.x += (dx / d) * 600 * dt; e.y += (dy / d) * 600 * dt; }
+      // if the player runs off, close the gap fast (a Riftlands boss lets them go: it leashes instead)
+      if (d > 900 && !G.rpg) { e.x += (dx / d) * 600 * dt; e.y += (dy / d) * 600 * dt; }
       bs.t -= dt;
       if (bs.t <= 0) {
         bs.atk = def.pattern[bs.n % def.pattern.length];
@@ -439,8 +467,9 @@
       PS.FX.shake(16);
       PS.FX.flash('#ffffff', 0.5);
       PS.Audio.play('bossDie');
-      PS.Audio.music('run');
       G.slowmo = 1.2;
+      if (G.rpg) { PS.RPG.bossDied(e); return; } // the Riftlands pay their own spoils and play their own music
+      PS.Audio.music('run');
       if (e.def.final && !PS.Director.victory && !G.rush) {
         PS.Director.victory = true;
         PS.Director.victoryAt = G.time;

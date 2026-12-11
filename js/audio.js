@@ -3,7 +3,7 @@
  * PS.Audio.init()                 idempotent, call on first user gesture
  * PS.Audio.play(name, {vol, pitch})
  * PS.Audio.setSfxVolume(v) / setMusicVolume(v)
- * PS.Audio.music('menu'|'run'|'boss'|'off')
+ * PS.Audio.music('menu'|'run'|'boss'|'world'|'dungeon'|'off')  (world and dungeon: Riftlands Saga)
  * PS.Audio.setIntensity(0..1)
  * PS.Audio.pause() / resume()     duck + muffle music (SFX keep working for menus)
  * Extras: PS.Audio.names (sfx list), PS.Audio.isReady()
@@ -382,6 +382,9 @@
     menu: { bpm: 68, prog: ['Am', 'Am', 'Fmaj7', 'Fmaj7', 'Dm7', 'Dm7', 'Em', 'Em'] },
     run: { bpm: 122, prog: ['Am', 'F', 'C', 'G', 'Am', 'F', 'Dm', 'E'] },
     boss: { bpm: 142, prog: ['Am', 'Bb', 'Am', 'Gm', 'Am', 'Bb', 'Eb', 'E'] },
+    // the Riftlands: an easy walking tune that picks up a beat when a fight starts, and a slow drone below ground
+    world: { bpm: 92, prog: ['C', 'G', 'Am', 'F', 'C', 'G', 'F', 'G'] },
+    dungeon: { bpm: 100, prog: ['Dm', 'Dm', 'Bb', 'Bb', 'Gm', 'Gm', 'E', 'E'] },
   };
   const M = { mode: 'off', pending: null, bus: null, timer: null, next: 0, step: 0, intensity: 0, stopTimeout: null };
 
@@ -448,6 +451,39 @@
         const mel = { 0: [2, 2], 6: [1, 1], 10: [0, 2], 12: [1, 3] };
         const m = mel[s];
         if (m) mLead(t, hz(880, chord[m[0]]), sd * m[1], 0.8 + 0.4 * (I - 0.7), out);
+      }
+      return;
+    }
+
+    if (mode === 'world') {
+      if (s === 0) {
+        mPad(t, chord, sd * 16, 0.75, 0.5, out, 900);
+        T({ t, f: bassFreq(chord[0]), dur: sd * 14, a: 0.3, hold: sd * 6, vol: 0.1, out });
+      }
+      if (s === 8) T({ t, f: bassFreq(chord[2]), dur: sd * 7, a: 0.1, hold: sd * 3, vol: 0.07, out });
+      // a wandering bell tune over the chord, more of it the longer you walk
+      const mel = { 0: 2, 3: 1, 6: 0, 8: 1, 10: 2, 14: 1 };
+      if (mel[s] !== undefined && (bar % 2 === 0 || s < 8)) bell(t, hz(880, chord[mel[s]] + (bar % 4 === 3 && s === 14 ? 12 : 0)), 1.4, 0.03, out);
+      if (I >= 0.3) {
+        // a fight: a heartbeat of drums under the same tune
+        if (s % 8 === 0) mKick(t, 0.55, out);
+        if (s === 4 || s === 12) mSnare(t, 0.45, out);
+        if (s % 4 === 2) mHat(t, 0.7, out);
+        if (s % 2 === 0) mArp(t, hz(440, chord[(s / 2) % 3]), 0.55, out);
+      } else if (s % 4 === 2) mHat(t, 0.25, out);
+      return;
+    }
+
+    if (mode === 'dungeon') {
+      if (s === 0 && bar % 2 === 0) {
+        mPad(t, chord, sd * 32, 1, 1.2, out, 600);
+        T({ t, type: 'sawtooth', f: bassFreq(chord[0]) / 2, dur: sd * 32, a: 1, hold: sd * 16, vol: 0.07, ft: 'lowpass', ff: 300, out });
+      }
+      if (s === 0 || s === 10) T({ t, f: 120, f1: 55, slide: 0.2, dur: 0.5, vol: 0.4, out }); // a tom, far off
+      if (s % 4 === 0 && Math.random() < 0.3) bell(t, hz(440, chord[(Math.random() * 3) | 0] + 12), 2.6, 0.022, out);
+      if (I >= 0.3) {
+        if (s === 4 || s === 12) mSnare(t, 0.5, out);
+        if (s % 2 === 0) mBass(t, bassFreq(chord[0]), sd * 1.6, 0.8, out);
       }
       return;
     }

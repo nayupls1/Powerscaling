@@ -23,7 +23,7 @@
       PS.Render.setQuality(set.quality);
       PS.Input.init(canvas);
       PS.UI.init();
-      const unlock = () => { PS.Audio.init(); PS.Audio.music(this.state === 'menu' ? 'menu' : 'run'); };
+      const unlock = () => { PS.Audio.init(); PS.Audio.music(this.state === 'menu' ? 'menu' : PS.G && PS.G.rpg ? (PS.G.boss ? 'boss' : PS.RPG.song()) : 'run'); };
       window.addEventListener('pointerdown', unlock, { once: true });
       window.addEventListener('keydown', unlock, { once: true });
       requestAnimationFrame((t) => this.loop(t));
@@ -39,6 +39,8 @@
     start(clsId, opts) {
       opts = opts || {};
       const save = PS.Save.data;
+      const rpg = !!opts.rpg; // Riftlands Saga (rpg.js): an open world instead of the rift
+      if (rpg) { opts = { rpg: true, bot: opts.bot, seed: opts.seed, depth: 0, relaxed: false }; }
       const rush = !!opts.rush;
       // Relaxed: a gentler rift, chosen on the class screen (tools may ask for it with opts.relaxed). Not for the daily rift or a rush.
       const relaxed = !opts.daily && !rush && (opts.relaxed !== undefined ? !!opts.relaxed : !opts.bot && !!save.relaxed && opts.seed === undefined);
@@ -66,7 +68,7 @@
         breaches: 0, breachesLost: 0, flawless: 0, hoarders: 0, forged: 0, bought: 0, tides: 0, pactsStruck: 0, pactsAtAltar: [], script: {}, met: {}, slain: {}, feats: [], featT: 3, picks: [], queue: [], bossLog: [], choiceDelay: 0, bot: opts.bot || null, won: false, endless: false,
       };
       // one sigil, if its feat is earned; tools and the bot may ask for any (opts.sigil), the daily rift allows none
-      const sg = daily ? null : D.SIGILS[opts.bot ? opts.sigil : save.sigil];
+      const sg = daily || rpg ? null : D.SIGILS[opts.bot ? opts.sigil : save.sigil];
       G.sigil = sg && (opts.bot || save.feats[sg.feat]) ? sg.id : '';
       if (G.sigil && sg.rules) sg.rules(G.rules);
       if (rush) G.rush = { stage: 0, wait: 3, at: 0 };
@@ -76,10 +78,19 @@
         const R = G.rules;
         R.dmg *= 0.7; R.hp *= 0.88; R.tremorEvery = (R.tremorEvery || 1) * 1.6; R.heal *= 1.25; R.score = 0.6; R.essence = 0.75;
       }
+      if (rpg) G.rpg = PS.RPG.makeState(clsId);
       PS.G = G;
       PS.FX.reset();
       PS.Director.reset();
       G.player = new PS.Player(clsId);
+      if (rpg) {
+        PS.RPG.boot(G);
+        this.state = 'play';
+        PS.UI.startRun();
+        PS.Audio.music('world');
+        PS.Audio.setIntensity(0);
+        return;
+      }
       const p = G.player, m = p.stats.m;
       for (let i = (m.startRelic ? 1 : 0) + G.rules.startRelics; i > 0; i--) {
         const r = PS.Rewards.rollRelic(p, 0);
@@ -120,6 +131,7 @@
       this.last = performance.now();
     },
     toMenu() {
+      if (PS.G && PS.G.rpg && !PS.G.bot) PS.RPG.saveChar();
       this.state = 'menu';
       PS.G = null;
       PS.Audio.resume();
@@ -154,7 +166,7 @@
       } else if (G.frozenDrawn && PS.Render.drawnW === PS.Render.width()) {
         return; // paused or picking a card: the scene is a still frame, so don't redraw it 60 times a second
       }
-      G.frozenDrawn = this.state === 'paused' || this.state === 'choice';
+      G.frozenDrawn = this.state === 'paused' || this.state === 'choice' || this.state === 'panel';
       PS.Render.draw(G);
     },
 
@@ -173,7 +185,8 @@
       for (let i = 0; i < list.length; i++) grid.insert(list[i]);
       G.orbits.length = 0;
 
-      p.update(dt, G.ctrl);
+      const rpg = G.rpg;
+      if (!rpg || rpg.deadT <= 0) p.update(dt, G.ctrl);
       PS.Enemies.update(dt);
       PS.Combat.updateProjs(dt);
       PS.Combat.updateZones(dt);
@@ -181,12 +194,12 @@
       PS.Combat.updateMinions(dt);
       PS.Combat.updateEBullets(dt);
       PS.Combat.updateHazards(dt);
-      PS.Director.update(dt);
+      if (rpg) PS.RPG.update(dt); else PS.Director.update(dt);
       PS.FX.update(dt);
       if (G.over) return;
-      if (G.time >= (G.timeline.length + 1) * TL_STEP) this.snapshot();
+      if (!rpg && G.time >= (G.timeline.length + 1) * TL_STEP) this.snapshot();
       PS.Combat.refillReactions(dt);
-      if ((G.featT -= dt) <= 0) { G.featT = 3; PS.Feats.check(G); }
+      if (!rpg && (G.featT -= dt) <= 0) { G.featT = 3; PS.Feats.check(G); }
 
       // ---- rewards waiting to be chosen
       if (p.pendingLevels > 0 && !G.levelFx) {
@@ -200,7 +213,7 @@
       } else if (G.queue.length || p.pendingLevels > 0) {
         this.nextChoice();
       }
-      PS.Audio.setIntensity(Math.min(1, G.time / 600 + (G.boss ? 0.15 : 0)));
+      PS.Audio.setIntensity(rpg ? (G.boss ? 0.8 : rpg.calm ? 0 : 0.4) : Math.min(1, G.time / 600 + (G.boss ? 0.15 : 0)));
     },
 
     /** one cumulative row of the run history; the results screen turns the differences into a chart */

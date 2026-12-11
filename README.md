@@ -68,6 +68,25 @@ With a mouse or gamepad, health and the three cooldowns sit bottom-centre, and a
 - **Your runs** — the last 30 runs are kept with how they ended, their build and their seed, and any of them can be played again on the same seed: the same hordes, elites and loot rolls, a different fight. A seed from someone else can be typed in too.
 - **Leaderboard** — every run is scored and ranked, filterable by class. Served by `server.ts` it is global, shared by everyone on that server; opened as a file or from a static host it is stored in the browser's local storage, so it is per device.
 
+## Riftlands Saga (event)
+
+A limited-time event mode, opened from the main menu: an open-world action RPG for the three starter classes, built on the same combat, skills and horde as the rift. Each class keeps one hero, saved on the device, and plays at its own pace across sessions.
+
+- **An open world** — six zones on one seamless map, from Sunmeadow Vale (levels 1–6) through Mirefen Marsh, the Scorchsand Expanse, the Frostspire Highlands and Emberfall Caldera to the Riftscar (32–40), with 24 named areas, roads, lakes, forests and ruins. Six towns are safe havens with townsfolk, a waypoint stone for fast travel, a bounty board and a workbench. A minimap and a world map (M) show the way, and a quest tracker points at the next objective.
+- **Levelling to 40** — experience from quests, kills, discovering areas and bounties. Every level heals, opens the rift's skill and tome cards one at a time, and the hero grows in health and armour. Past the cap, experience fills Riftlands Caches of gold, items and Rift Marks.
+- **82 quests** from 38 townsfolk, in chains that carry the story across every zone. Objectives are varied: slay, collect drops, gather, fish, explore, light beacons and read tablets, hunt named rares, hold a position against waves, clear a dungeon, beat a world boss, craft, and speak with someone in another town. Many end in a choice of three items made for your class. Bounty boards post repeatable jobs worth gold, experience and Rift Marks.
+- **Specialisations** — at level 5 a hero picks one of their class's three talent paths as a specialisation: its passive, and its talents at levels 5, 15 and 25, with the first talent of the other two paths at 32 and 40. A trainer can switch paths or retrain skills for gold.
+- **Gear in 12 slots** — weapon, off-hand, head, shoulders, chest, hands, legs, feet, neck, two rings and a trinket, in six rarities, with class-appropriate armour (plate, cloth or leather) and weapons. Items roll stats from a pool of affixes; a tooltip compares any item with what you wear.
+- **27 gear sets** — eight for each class: for each of its three specialisations a four-piece set from dungeons and a six-piece set from Heroic and Keystone dungeons and the Rift Throne, plus the crafted Artisan set and an event set from the Quartermaster. Their bonuses change how a build plays rather than adding a few percent: the four-piece sets grant talents from the class's paths, and the six-piece sets add effects of their own (blades raining around a spinning Vanguard, a Phoenix that rises from a killing blow, poisoned prey that bursts and spreads its Poison). Three jewellery sets fit any class. **27 legendaries** carry a unique effect of their own.
+- **Seven professions** — Mining, Herbalism and Fishing (a timing minigame) gather; Smithing, Alchemy, Cooking and Jewelcrafting make gear, potions, food that lasts, elixirs and the crafted Artisan set, across 59 recipes. Each levels to 100 by use, and higher tiers of ore, herbs and fish need more skill.
+- **Six dungeons** — instanced, generated room by room: fights, a mini-boss, a hidden treasure room and a boss behind sealed doors. Each has a Normal mode at its zone's level, a Heroic mode at level 42 with epic loot, and Keystones: beat the boss against the clock to raise your key, up to +30, for better loot.
+- **World bosses and rares** — four world bosses wait in their lairs, and twelve named rare elites roam the areas, each with its own affixes and loot.
+- **The Proving Grounds** — three arena trials at your own level: endurance, a gauntlet of champions, and two rift lords back to back.
+- **A smith, a merchant and a stable** — enhance any item up to +10, salvage what you do not need, sell junk in one click, buy potions and elixirs, and earn a mount from a level-10 quest that nearly doubles your speed out of combat.
+- **The event** — 39 challenges pay Rift Marks, as do bounties, dungeons, trials and hidden treasure chests. Spend them at the Quartermaster's shop on event set pieces, legendary caches, a bigger bag and a spectral steed. Milestones (levels 10, 20, 30 and 40, each dungeon's first clear, the first Heroic) pay Essence into the main game's skill tree, once each.
+
+The mode is self-contained: it never touches a rift run's rules, seeds or leaderboard. Its save lives under its own local storage key. `tools/rpg.js` (below) plays it headlessly.
+
 ## Progression
 
 A run is paced in four acts of three minutes, each closed by a boss. The rift is meant to be hard, and the permanent tree is how a hero gets through it: a new hero with no upgrades usually falls in the first act, and the first boss is a real wall. The hero starts scrappy (one attack, enemies that need several hits, a horde the hero cannot clear) and grows, but the climb is not a straight line:
@@ -98,6 +117,7 @@ Horde toughness is a per-minute knot table in `js/director.js` (`HP_KNOTS`), int
 server.ts         optional Bun server: static files, SQLite saves, global leaderboard
 index.html        page shell, HUD and menu markup
 css/style.css     interface styles
+css/rpg.css       Riftlands Saga: HUD, hero select and the tabbed panel
 js/seed.js        seeded random streams, the daily rift's definition (also imported by server.ts)
 js/util.js        math helpers, spatial hash
 js/save.js        local storage plus server sync: progress, settings, leaderboard
@@ -120,6 +140,13 @@ js/input.js       keyboard, mouse, touch, gamepad
 js/ui.js          menus, HUD, cards, pause and results screens
 js/game.js        main loop, run lifecycle, scoring
 js/bot.js         autoplayer used by the playtest tools
+js/rpg-data.js    Riftlands Saga content: zones, towns, townsfolk, foes, quests, gear, sets, legendaries, professions, recipes, the event
+js/rpg-items.js   item rolls, stats, names, tooltips, salvage
+js/rpg-world.js   the open world (terrain, roads, lakes, camps, nodes) and generated dungeons and arenas
+js/rpg.js         the mode itself: saves, spawning, foe behaviour, loot, levelling, dungeons, trials, death, mounts
+js/rpg-life.js    quests, bounties, gathering, fishing, crafting, vendors, the smith, trainers, travel, the event shop
+js/rpg-render.js  ground chunks, towns and townsfolk, obstacles, labels, dungeon tiles, the world map
+js/rpg-ui.js      hero select, HUD, minimap, and the panel: hero, quests, map, professions, talents, event, townsfolk
 tools/            headless playtest scripts, model and effect sheets, server tests
 ```
 
@@ -191,13 +218,21 @@ node tools/curve.js all 13 6 --seed=a --depth=5       # a reproducible report at
 
 With `--seed`, each run gets its own seed derived from it, so two reports with the same seed and flags are identical and a change in the numbers is a change in the game. `--depth` and `--mutator` play under those rules.
 
+`tools/rpg.js` tests the Riftlands Saga. A smoke pass opens every panel and every townsfolk's window, checks that every walkable cell of the world joins up and that everything a quest needs can be reached from Brightwater, then gathers, fishes, crafts, enhances, travels, dies, and runs a dungeon, its boss and each trial. An autopilot then plays a fresh hero for the given minutes of game time: it takes and hands in quests, walks or takes a waypoint to each objective, fights, gathers, fishes, crafts, buys potions, wears its best gear and runs dungeons. It prints a timeline of level, zone, quests done, deaths, lowest health and item level, and logs each dungeon and boss fight with its length. The levelling pace and the world's difficulty were tuned with it:
+
+```sh
+node tools/rpg.js all 150 --quiet      # each starter class, 150 minutes of game time
+node tools/rpg.js ranger --smoke       # the smoke pass only
+node tools/rpg.js vanguard 60 --branch=1
+```
+
 `tools/stress.js` runs every class with all talents, every relic and every evolved skill at once, sets off every reaction, spawns every elite affix and horde shape, and plays each pass under a different mutator (every second one at depth 10), drawing frames as it goes. It fails on any page error or invalid number:
 
 ```sh
 node tools/stress.js 3
 ```
 
-`tools/check.sh` runs the checks worth running before a commit (the stress pass, the seed check, the README's counts against the game's data, and the server tests) and prints one line each:
+`tools/check.sh` runs the checks worth running before a commit (the stress pass, the seed check, the README's counts against the game's data, the Riftlands smoke pass, and the server tests) and prints one line each:
 
 ```sh
 tools/check.sh

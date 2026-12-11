@@ -74,13 +74,13 @@
       };
       Object.assign(s, cls.base);
       // permanent meta tree. The daily rift lends every hero the same tree (Data.DAILY_TREE), so the day's board compares play, not grind
-      const G = PS.G, rules = G && G.rules, tree = PS.Save.data.tree;
-      for (const n of D.META) {
+      const G = PS.G, rules = G && G.rules, tree = PS.Save.data.tree, rpg = G && G.rpg;
+      if (!rpg) for (const n of D.META) {
         const rank = G && G.daily ? D.DAILY_TREE[n.id] || 0 : Math.min(n.max, tree[n.id] || 0);
         if (rank > 0) n.apply(s, rank);
       }
       // class mastery (not in the daily rift, where everyone plays on equal terms)
-      if (G && !G.daily) s.dmg += 0.01 * D.masteryRank(PS.Save.data.mastery[cls.id] || 0);
+      if (G && !G.daily && !rpg) s.dmg += 0.01 * D.masteryRank(PS.Save.data.mastery[cls.id] || 0);
       for (const t of this.tomes) t.def.apply(s, t.val);
       for (const id in this.boons) D.BOONS[id].apply(s, this.boons[id]);
       for (const id of this.pacts) if (D.PACTS[id].stats) D.PACTS[id].stats(s);
@@ -92,6 +92,8 @@
       cls.branches.forEach((br, bi) => {
         for (let i = 0; i < this.talents[bi]; i++) br.nodes[i].apply(s, this);
       });
+      // the Riftlands: levels, gear, sets, legendaries, spec, food and elixirs
+      if (rpg) PS.RPG.applyStats(s, this);
 
       // affinities = owned skills per element + bonus points
       const aff = Object.assign({}, s.aff);
@@ -131,7 +133,7 @@
         if (s.maxHp > prevMax) this.hp += s.maxHp - prevMax;
         this.hp = Math.min(this.hp, s.maxHp);
       }
-      this.frenzyMax = 20;
+      this.frenzyMax = 20 + (s.m.frenzyMax || 0);
       this.abilityMax = cls.ability.cd / (1 + s.abilityHaste);
     }
 
@@ -149,6 +151,8 @@
       if (this.reborn) dm *= 1.3;
       if (s.m.blooded && this.hp < s.maxHp * 0.5) dm *= 1 + s.m.blooded;
       if (f.momentum) dm *= 1 + Math.max(0, s.speed / s.baseSpeed - 1) * 0.6;
+      const rpg = G.rpg;
+      if (rpg) dm *= PS.RPG.dmgMul(this);
       this.dm = dm;
       let as = s.atkSpd;
       if (this.frenzy > 0) as += this.frenzy * 0.025;
@@ -197,7 +201,7 @@
       this.aim = U.turnTo(this.aim, want, 14 * dt);
       if (Math.abs(Math.cos(this.aim)) > 0.2) this.face = Math.cos(this.aim) > 0 ? 1 : -1;
       // and hold fire with nothing in range
-      this.wantFire = !!target;
+      this.wantFire = !!target && (!rpg || PS.RPG.canFight());
 
       // dash
       if (ctrl.dash && this.dashT <= 0 && this.dashCharges > 0) {
@@ -214,6 +218,7 @@
           G.grid.query(this.x, this.y, 170 * s.area, (e) => { C.chill(e, 3); if (!e.big) C.freeze(e, 1, 0.8); });
         }
         if (cls.onDash) cls.onDash(this);
+        if (rpg) PS.RPG.onDash(this);
       }
 
       // move
@@ -229,12 +234,14 @@
         if (this.whirlT > 0) sp *= 1.3;
         if (this.tempestT > 0 && f.eye) sp *= 1.25;
         if (f.rampage && this.frenzy >= this.frenzyMax) sp *= 1.2;
+        if (rpg) sp *= PS.RPG.speedMul(this);
         vx = ctrl.mx * sp;
         vy = ctrl.my * sp;
       }
       this.moving = vx !== 0 || vy !== 0;
       this.x += vx * dt;
       this.y += vy * dt;
+      if (rpg) PS.RPGWorld.collide(this, this.r); // trees, rocks, water and dungeon walls
       if (this.moving) this.walk += dt * 11;
 
       // Ward: a brief shield pulse that reflects bullets and staggers whatever is touching you
@@ -257,11 +264,12 @@
         this.abilityRefund = this.abilityMax * 0.35;
         cls.ability.use(this);
         PS.FX.ring(this.x, this.y, 60, cls.color, 0.3);
+        if (rpg) PS.RPG.onAbility(this);
       }
       cls.update(this, dt);
 
       // skills
-      for (let i = 0; i < this.skills.length; i++) PS.Skills.update(this.skills[i], dt, this);
+      if (!rpg || PS.RPG.canFight()) for (let i = 0; i < this.skills.length; i++) PS.Skills.update(this.skills[i], dt, this);
 
       // Time Crystal
       if (f.timeStop) {
@@ -322,6 +330,7 @@
       const G = PS.G, s = this.stats, cls = this.cls;
       // the grace period after a contact hit does not shelter you from the ground giving way; dash, Ward and revive still do
       if (this.dashT > 0 || G.over || (this.inv > 0 && !(raw && this.hitInv))) return 'iframe';
+      if (G.rpg && this.hp <= 0) return 'iframe'; // fallen in the Riftlands: waiting to wake
       if (s.dodge > 0 && U.rnd() < s.dodge) {
         this.inv = 0.3;
         PS.FX.text(this.x, this.y - 30, 'Dodge', '#bfe6ff');
@@ -340,6 +349,7 @@
       if (this.whirlT > 0) d *= 0.6;
       if (this.tempestT > 0 && s.f.eye) d *= 0.65;
       if (s.f.plagueWard && src && typeof src === 'object' && src.poisStacks > 0) d *= 0.8;
+      if (G.rpg) { d *= PS.RPG.hurtMul(this, src); PS.RPG.onHit(this, d); }
       d = Math.max(1, d);
       this.hp -= d;
       G.dmgTaken += d;
@@ -384,16 +394,23 @@
         PS.UI.toast('You rise again', 'phoenix');
         return;
       }
+      if (G.rpg) {
+        if (PS.RPG.cheatDeath(this)) return;
+        PS.RPG.playerDied();
+        return;
+      }
       this.hp = 0;
       PS.Game.playerDied();
     }
 
     /* ------------------------------------------------------------ progression */
     addXp(v) {
+      if (PS.G && PS.G.rpg && this.level >= PS.RPGData.CAP) { PS.RPG.capXp(v * this.stats.xp); return; }
       this.xp += v * this.stats.xp;
       while (this.xp >= this.xpNext) {
         this.xp -= this.xpNext;
         this.gainLevel();
+        if (PS.G && PS.G.rpg && this.level >= PS.RPGData.CAP) { this.xp = 0; break; }
       }
     }
     /** one level, however it was earned (experience, or a pact that hands levels out) */
@@ -405,8 +422,9 @@
         C.aoe(this.x, this.y, r, (40 + this.level * 6) * this.dm * k, { src: 'Kindling', knock: 220, noProc: true });
       }
       this.level++;
-      this.xpNext = xpFor(this.level);
       this.pendingLevels++;
+      if (PS.G && PS.G.rpg) { this.xpNext = PS.RPGData.xpReq(this.level); return; } // talents come from the spec, by level
+      this.xpNext = xpFor(this.level);
       if (this.level % 6 === 0) this.talentsDue++;
     }
     onKill(e, o, canProc) {

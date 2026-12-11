@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/rpg.css">
 </head>
 <body>
   <canvas id="game" aria-label="Game view"></canvas>
@@ -42,6 +43,18 @@
     <div class="banner" id="banner" hidden><div class="banner-title" id="bannerTitle"></div><div class="banner-sub" id="bannerSub"></div></div>
     <div class="toasts" id="toasts"></div>
     <div class="affinities" id="hudAff"></div>
+    <div class="rpg-hud" id="rpgHud" hidden>
+      <div class="rpg-where" id="rpgWhere"></div>
+      <div class="rpg-tracker" id="rpgTracker"></div>
+      <div class="rpg-minimap"><canvas id="rpgMini" width="180" height="150"></canvas><button class="rpg-mapbtn" id="rpgMapBtn" title="World map (M)"><i data-icon="map" data-size="16"></i></button></div>
+      <div class="rpg-prompt" id="rpgPrompt" hidden></div>
+      <div class="rpg-timer" id="rpgTimer" hidden></div>
+      <div class="rpg-fish" id="rpgFish" hidden><div class="rpg-fish-track"><i class="rpg-fish-zone" id="rpgFishZone"></i><i class="rpg-fish-needle" id="rpgFishNeedle"></i></div><span id="rpgFishText"></span></div>
+      <div class="rpg-channel" id="rpgChannel" hidden><div class="rpg-channel-fill" id="rpgChannelFill"></div><span id="rpgChannelText"></span></div>
+      <div class="rpg-belt" id="rpgBelt"></div>
+      <div class="rpg-menu" id="rpgMenu"></div>
+      <div class="rpg-dead" id="rpgDead" hidden></div>
+    </div>
     <div class="hud-bottom">
       <div class="vitals">
         <div class="hpbar"><div class="hpbar-fill" id="hpFill"></div><span id="hpText"></span></div>
@@ -64,6 +77,8 @@
     <button class="tbtn tbtn-ability" id="tAbility" aria-label="Ability"><i></i></button>
     <button class="tbtn tbtn-dash" id="tDash" aria-label="Dash"><i data-icon="dash"></i></button>
     <button class="tbtn tbtn-ward" id="tWard" aria-label="Ward"><i data-icon="shield" data-size="28"></i></button>
+    <button class="tbtn tbtn-interact" id="tInteract" aria-label="Interact" hidden><i data-icon="hand" data-size="26"></i></button>
+    <button class="tbtn tbtn-potion" id="tPotion" aria-label="Healing potion" hidden><i data-icon="potion" data-size="24"></i></button>
   </div>
 
   <!-- ============================== menus ============================== -->
@@ -75,6 +90,7 @@
       </div>
       <nav class="mainnav" aria-label="Main menu">
         <button class="btn btn-primary btn-enter" id="navPlay">Enter the rift</button>
+        <button class="nav-row nav-event" id="navRpg"><span>Riftlands Saga</span><span class="pill pill-event">Event</span></button>
         <button class="nav-row" id="navDaily"><span>Daily rift</span><span class="pill pill-daily" id="navDailyPill"></span></button>
         <button class="nav-row" id="navTree"><span>Skill tree</span><span class="pill" id="navEssence"></span></button>
         <button class="nav-row" id="navFeats"><span>Feats</span><span class="pill" id="navFeatsPill"></span></button>
@@ -155,6 +171,15 @@
       <div class="help" id="helpBody"></div>
     </section>
 
+    <section class="screen" id="scrRpg" hidden>
+      <header class="screen-head">
+        <button class="btn btn-ghost" data-back><i data-icon="back"></i>Back</button>
+        <h2>Riftlands Saga</h2>
+        <span class="board-scope" id="rpgScope"></span>
+      </header>
+      <div class="rpg-select" id="rpgSelect"></div>
+    </section>
+
     <section class="screen" id="scrSettings" hidden>
       <header class="screen-head">
         <button class="btn btn-ghost" data-back><i data-icon="back"></i>Back</button>
@@ -204,6 +229,17 @@
     </div>
   </div>
 
+  <div class="overlay rpg-overlay" id="ovRpg" hidden>
+    <div class="rpg-panel">
+      <header class="rpg-panel-head">
+        <nav class="rpg-tabs" id="rpgTabs"></nav>
+        <div class="rpg-panel-meta" id="rpgPanelMeta"></div>
+        <button class="iconbtn" id="rpgClose" title="Close (Esc)" aria-label="Close"><i data-icon="x"></i></button>
+      </header>
+      <div class="rpg-panel-body" id="rpgBody"></div>
+    </div>
+  </div>
+
   <div class="tooltip" id="tooltip" hidden></div>
 
   <script src="js/seed.js"></script>
@@ -227,6 +263,13 @@
   <script src="js/input.js"></script>
   <script src="js/bot.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/rpg-data.js"></script>
+  <script src="js/rpg-items.js"></script>
+  <script src="js/rpg-world.js"></script>
+  <script src="js/rpg.js"></script>
+  <script src="js/rpg-life.js"></script>
+  <script src="js/rpg-render.js"></script>
+  <script src="js/rpg-ui.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

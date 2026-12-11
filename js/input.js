@@ -97,6 +97,8 @@
       bind('tDash', () => { this.dashQ = true; });
       bind('tAbility', () => { this.abilityQ = true; });
       bind('tWard', () => { this.wardQ = true; });
+      bind('tInteract', () => { if (PS.G && PS.G.rpg && PS.Game.state === 'play') PS.RPG.interact(); });
+      bind('tPotion', () => { if (PS.G && PS.G.rpg && PS.Game.state === 'play') PS.RPG.usePotion(); });
     },
     setTouch(on) {
       if (this.touch === on) return;
@@ -124,6 +126,7 @@
         if (now[k] && !prev[k]) {
           this.pad = true;
           if (k === 'start') PS.UI.onPad('start');
+          else if (playing && PS.G && PS.G.rpg && PS.UI.onPad(k)) { /* the Riftlands took it: interact, potion, menus */ }
           else if (playing) {
             if (k === 'a' || k === 'lb') this.dashQ = true;
             else if (k === 'x' || k === 'rb' || k === 'rt') this.abilityQ = true;

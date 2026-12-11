@@ -44,7 +44,7 @@
   DEFS.bloater.onDeath = function (e) {
     // bloaters burst — dangerous to the player, and to the horde around them
     const x = e.x, y = e.y, r = e.def.explode.r * (e.elite ? 1.4 : 1);
-    C.hazard({ kind: 'circle', x, y, r, delay: 0.45, dmg: e.def.explode.dmg * PS.Director.dmgMult(), color: '#d6c14a',
+    C.hazard({ kind: 'circle', x, y, r, delay: 0.45, dmg: e.def.explode.dmg * (e.dmgK || PS.Director.dmgMult()), color: '#d6c14a',
       onLand() { C.aoe(x, y, r, e.maxHp * 0.1, { src: 'Bloater burst', noCrit: true, noProc: true, noStatus: true, knock: 200 }); } });
   };
   DEFS.slime.onDeath = function (e) {
@@ -69,7 +69,7 @@
     volatile: {
       death(e) {
         // telegraphed like a bloater, then a ring of bullets: back off, or Ward it back
-        const x = e.x, y = e.y, dmg = 9 * PS.Director.dmgMult();
+        const x = e.x, y = e.y, dmg = 9 * (e.dmgK || PS.Director.dmgMult());
         C.hazard({ kind: 'circle', x, y, r: e.r * 2.2, delay: 0.55, dmg: dmg * 1.4, color: '#ff8a4d',
           onLand() { const off = U.rnd() * TAU; for (let i = 0; i < 14; i++) C.ebullet({ x, y, ang: off + (i * TAU) / 14, speed: 170, dmg, r: 7, color: '#ff8a4d', life: 4 }); } });
       },
@@ -163,12 +163,13 @@
 
   const E = {
     DEFS,
+    EXTRA: {}, // the Riftlands' foes (rpg.js): horde types renamed and recoloured, spawned by id like the rest
     /** ids restart with every run: they decide strafe directions and update parity, so a seeded run needs them stable */
     reset() { nextId = 1; E.warders = 0; },
     warders: 0, // Warders alive, counted each frame: the director keeps them few
     /** opts: { elite, hpMult, boss, noAffix, affixes } (affixes: a fixed list of ids, for tools) */
     spawn(typeId, x, y, opts) {
-      const G = PS.G, def = DEFS[typeId] || typeId; // bosses pass a def object
+      const G = PS.G, def = DEFS[typeId] || E.EXTRA[typeId] || typeId; // bosses pass a def object
       opts = opts || {};
       const Dr = PS.Director;
       let hp = def.hp * (def.boss ? 1 : Dr.hpMult()) * (opts.hpMult || 1);
@@ -217,6 +218,7 @@
       for (const h of G.hazards) if (h.leap && !h.dead) leaps++;
       const pandemic = !!f.pandemic;
       const parity = G.frame & 1;
+      const rpg = !!G.rpg;
 
       for (let i = 0; i < list.length; i++) {
         const e = list[i];
@@ -272,8 +274,9 @@
           if (e.chillT > 0) sp *= 1 - (e.boss ? slowAmt * 0.4 : slowAmt);
           if (e.rage) sp *= 1.35;
           e.t += dt;
-          if (e.affixes) for (let k = 0; k < e.affixes.length; k++) { const af = AFFIX[e.affixes[k]]; if (af.update) af.update(e, dt, G, p, d); }
-          if (e.boss) PS.Bosses.update(e, dt, sp, dx, dy, d);
+          if (e.affixes && (!rpg || e.aggro)) for (let k = 0; k < e.affixes.length; k++) { const af = AFFIX[e.affixes[k]]; if (af.update) af.update(e, dt, G, p, d); }
+          if (rpg && e.home && PS.RPG.steer(e, dt, sp, dx, dy, d, p)) { /* idle, going home or pathing: the Riftlands moved it */ }
+          else if (e.boss) PS.Bosses.update(e, dt, sp, dx, dy, d);
           else if (e.marchT > 0) {
             // part of a wall: straight ahead, whatever the hero does
             e.marchT -= dt;
@@ -303,12 +306,12 @@
 
         // ---- contact damage
         const rr = e.r + p.r * 0.75;
-        if (d < rr && e.freezeT <= 0 && e.spawnT <= 0 && e.hop <= 0 && !e.def.harmless) {
+        if (d < rr && e.freezeT <= 0 && e.spawnT <= 0 && e.hop <= 0 && !e.def.harmless && (!rpg || PS.RPG.hostile(e))) {
           p.hurt(e.dmg * (pandemic && e.poisStacks > 0 ? 0.75 : 1), e);
         }
 
         // ---- recycle stragglers far behind the player
-        if (d > 1350 && !e.boss && !e.def.hoard) {
+        if (!rpg && d > 1350 && !e.boss && !e.def.hoard) {
           const pos = PS.Director.ringPos();
           e.x = pos.x; e.y = pos.y; e.kx = 0; e.ky = 0;
         }
@@ -344,7 +347,7 @@
       if (e.st <= 0 && d < 390 && Math.abs(dx) < PS.G.viewW * 0.5 - 10 && Math.abs(dy) < PS.G.viewH * 0.5 - 10) {
         e.st = def.shotCd * (0.8 + U.rnd() * 0.4);
         e.flash = 0.1;
-        C.hazard({ kind: 'circle', x: p.x, y: p.y, r: def.blast.r * (e.elite ? 1.3 : 1), delay: 1.1, dmg: def.blast.dmg * PS.Director.dmgMult(), color: '#ffa53d', owner: e });
+        C.hazard({ kind: 'circle', x: p.x, y: p.y, r: def.blast.r * (e.elite ? 1.3 : 1), delay: 1.1, dmg: def.blast.dmg * (e.dmgK || PS.Director.dmgMult()), color: '#ffa53d', owner: e });
         PS.FX.bolt(e.x, e.y, e.x + (p.x - e.x) * 0.25, e.y + (p.y - e.y) * 0.25 - 60, '#ffa53d');
       }
     },
@@ -384,7 +387,7 @@
           e.state = 1; e.st = 0.65;
           e.tx = p.x; e.ty = p.y; e.dx = e.x; e.dy = e.y;
           // it lands where you stood when it crouched: step off the mark
-          C.hazard({ kind: 'circle', x: e.tx, y: e.ty, r: L.r * (e.elite ? 1.35 : 1), delay: 1.0, dmg: L.dmg * PS.Director.dmgMult() * (e.elite ? 1.4 : 1), color: '#3fbf6a', owner: e, leap: true });
+          C.hazard({ kind: 'circle', x: e.tx, y: e.ty, r: L.r * (e.elite ? 1.35 : 1), delay: 1.0, dmg: L.dmg * (e.dmgK || PS.Director.dmgMult()) * (e.elite ? 1.4 : 1), color: '#3fbf6a', owner: e, leap: true });
         }
       } else if (e.state === 1) {
         e.st -= dt;
@@ -447,7 +450,7 @@
         const a = Math.atan2(dy, dx);
         const n = def.burst || 1;
         const weak = e.poisStacks > 0 && p.stats.f.pandemic ? 0.75 : 1;
-        const dmg = def.shotDmg * PS.Director.dmgMult() * weak;
+        const dmg = def.shotDmg * (e.dmgK || PS.Director.dmgMult()) * weak;
         for (let k = 0; k < n; k++) {
           C.ebullet({ x: e.x, y: e.y, ang: a + (k - (n - 1) / 2) * 0.22, speed: def.shotSpd, dmg, r: 7, color: def.burst ? '#ff6bd6' : '#b6ff5a', life: 4.5 });
         }
@@ -476,5 +479,6 @@
     },
   };
 
+  E.AI = AI;
   PS.Enemies = E;
 })();

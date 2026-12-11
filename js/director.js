@@ -92,11 +92,12 @@
       this.tremorT = 150; this.tremorX = 1e9; this.tremorY = 1e9; this.linger = 0;
     },
     /** minutes into the run; a boss rush is always as late as the boss it has reached */
-    minutes() { const G = PS.G; return G.rush ? RUSH_MIN[Math.min(G.rush.stage, RUSH_MIN.length - 1)] + (G.time - G.rush.at) / 240 : G.time / 60; },
+    minutes() { const G = PS.G; if (G.rpg) return 0; return G.rush ? RUSH_MIN[Math.min(G.rush.stage, RUSH_MIN.length - 1)] + (G.time - G.rush.at) / 240 : G.time / 60; },
     /** minutes of overtime: the clock starts when the Rift Lord falls, so the final duel itself is not inflated */
     endless() { return this.victory ? Math.max(0, PS.G.time - this.victoryAt) / 60 : 0; },
     /** the horde's health; `boss` leaves out overtime's thinning, which a boss (always one) does not need */
     hpMult(boss) {
+      if (PS.G.rpg) return PS.RPG.hpMult();
       const t = Math.min(this.minutes(), 12), o = this.endless();
       return knot(HP_KNOTS, t) * Math.pow(DEEPEN, this.depth()) * Math.pow(OT_HP, o) * REACTION_OFFSET * PS.G.rules.hp / (boss ? 1 : this.thin());
     },
@@ -105,14 +106,15 @@
     /** bosses slain so far, capped at the four scripted ones (overtime has its own ramp) */
     depth() { return Math.min(PS.G.bossesKilled, BOSS_TIMES.length); },
     dmgMult() {
+      if (PS.G.rpg) return PS.RPG.dmgMult();
       const t = Math.min(this.minutes(), 12), o = this.endless();
       // the first two acts climb as they always did; the extra bite comes late, when the build can answer it
       return (3.2 + 0.36 * t + 0.14 * Math.max(0, t - 6)) * (1 + 0.06 * this.depth()) * (1 + 1.3 * o + 0.65 * o * o) * PS.G.rules.dmg; // overtime bites harder every minute: nothing is meant to outlast it
     },
-    speedMult() { return Math.min(1.3, 1 + this.minutes() * 0.012) * PS.G.rules.speed; },
+    speedMult() { if (PS.G.rpg) return PS.RPG.speedMult(); return Math.min(1.3, 1 + this.minutes() * 0.012) * PS.G.rules.speed; },
     /** seconds between hordes */
     hordeGap() { return HORDE_EVERY * PS.G.rules.hordeEvery; },
-    xpMult() { return (1 + this.endless() * 0.1) / this.thin(); }, // fewer enemies in overtime, each worth more
+    xpMult() { if (PS.G.rpg) return 1; return (1 + this.endless() * 0.1) / this.thin(); }, // fewer enemies in overtime, each worth more
     /**
      * Overtime is meant to end the run. Altars, forges, the merchant, breaches and Hoarders come three times as rarely
      * there (and chests stop being free): left at their usual pace they fed the hero relics and levels as fast as the
@@ -508,7 +510,7 @@
     /** the kinds an elite may be at `minute` of a run */
     elitePool(minute) { return ['imp', 'slime', 'hound', 'brute', 'knight', 'wraith', 'toad'].filter((id) => minute >= TABLE.find((r) => r.id === id).from * PS.G.rules.early); },
     /** how many elite affixes the rift hands out right now */
-    affixCount() { return Math.min(3, PS.G.rules.affixes + (this.victory ? 1 : 0)); },
+    affixCount() { if (PS.G.rpg) return PS.RPG.affixCount(); return Math.min(3, PS.G.rules.affixes + (this.victory ? 1 : 0)); },
 
     /** a loose line of enemies charging in from direction `a` */
     stampede(a, count, type, hpMult) {
@@ -735,6 +737,8 @@
         case 'breachchest':
           PS.Game.openChest(2 + (p.stats.f.riftKey ? 1 : 0), 1);
           break;
+        default:
+          if (G.rpg) PS.RPG.collect(k); // the Riftlands' own pickups: items, materials, quest items, potions
       }
     },
 
